@@ -33,24 +33,14 @@ async def create_credit_card(
                 detail="User not found"
             )
 
-        account_id = request.account_id
-        if not account_id:
-            account_repo = AccountRepository(db)
-            accounts = await account_repo.get_accounts_by_user_id(current_user_id)
-            if not accounts:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="No accounts found. Create an account first."
-                )
-            account_id = accounts[0].id
-        else:
-            account_repo = AccountRepository(db)
-            account = await account_repo.get_account_by_id(account_id)
-            if not account or account.user_id != current_user_id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Access denied to this account"
-                )
+        account_repo = AccountRepository(db)
+        accounts = await account_repo.get_accounts_by_user_id(current_user_id)
+        if not accounts:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No accounts found. Create an account first."
+            )
+        account_id = accounts[0].id
 
         cardholder_name = f"{user.first_name.upper()} {user.last_name.upper()}"
 

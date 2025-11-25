@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 
 class CreateCreditCardRequest(BaseModel):
-    account_id: Optional[int] = None
+    pass
 
 
 class CreditCardResponse(BaseModel):

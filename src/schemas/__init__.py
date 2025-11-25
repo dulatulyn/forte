@@ -1,5 +1,5 @@
 from .user import UserRegisterRequest, UserLoginRequest, UserResponse, TokenResponse
-from .account import AccountResponse, CreateAccountRequest, DepositRequest
+from .account import AccountResponse, DepositRequest
 from .transaction import TransferRequest, TransactionResponse
 from .credit_card import CreateCreditCardRequest, CreditCardResponse
 
@@ -9,7 +9,6 @@ __all__ = [
     "UserResponse",
     "TokenResponse",
     "AccountResponse",
-    "CreateAccountRequest",
     "DepositRequest",
     "TransferRequest",
     "TransactionResponse",

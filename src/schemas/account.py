@@ -16,10 +16,6 @@ class AccountResponse(BaseModel):
         from_attributes = True
 
 
-class CreateAccountRequest(BaseModel):
-    pass
-
-
 class DepositRequest(BaseModel):
     card_number: str
     amount: Decimal

@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..schemas.account import AccountResponse, CreateAccountRequest, DepositRequest
+from ..schemas.account import AccountResponse, DepositRequest
 from ..schemas.transaction import TransactionResponse
 from ..services.account import AccountService
 from ..repositories.account import AccountRepository
@@ -34,29 +34,6 @@ async def get_user_accounts(
         )
         for account in accounts
     ]
-
-
-@router.post("/", response_model=AccountResponse)
-async def create_account(
-    request: CreateAccountRequest,
-    current_user_id: int = Depends(get_current_user_id),
-    account_service: AccountService = Depends(get_account_service)
-):
-    try:
-        account = await account_service.create_account(current_user_id)
-        return AccountResponse(
-            id=account.id,
-            account_number=account.account_number,
-            balance=account.balance,
-            currency=account.currency,
-            is_active=account.is_active,
-            created_at=account.created_at
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Account creation error: {str(e)}"
-        )
 
 
 @router.post("/deposit", response_model=TransactionResponse)
