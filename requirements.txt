@@ -1,4 +1,11 @@
 fastapi
-uvicorn
-pydantic
+uvicorn[standard]
 sqlalchemy
+asyncpg
+greenlet
+pydantic[email]
+pydantic-settings
+PyJWT
+python-multipart
+python-dateutil
+psycopg2-binary
