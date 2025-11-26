@@ -172,10 +172,25 @@ jobs:
 
             if [ -z "$CONTAINER_ID" ]; then
               echo "Failed to start backend container!"
+              echo "Checking if container exists but failed..."
+              sudo docker ps -a | grep mini-bank || echo "No container found"
+              sudo docker logs mini-bank 2>/dev/null || echo "No container logs"
               exit 1
             fi
 
             echo "Backend container started with ID: $CONTAINER_ID"
+            
+            echo "Waiting for container to initialize..."
+            sleep 10
+            
+            echo "Checking container health..."
+            if ! sudo docker ps | grep mini-bank; then
+              echo "Container stopped! Checking logs..."
+              sudo docker logs mini-bank
+              echo "Container inspect:"
+              sudo docker inspect mini-bank --format='{{.State.Status}}: {{.State.Error}}'
+              exit 1
+            fi
 
             echo "Starting nginx container..."
             BACKEND_IP=$(sudo docker inspect mini-bank | grep '"IPAddress"' | head -1 | cut -d'"' -f4)
@@ -219,11 +234,13 @@ jobs:
             echo "Nginx container started with ID: $NGINX_ID"
 
             sleep 10
-            echo "Checking container status..."
+            echo "Final container status check..."
 
             if ! sudo docker ps | grep mini-bank; then
-              echo "Backend container is not running! Checking logs..."
+              echo "Backend container is not running! Full diagnostics..."
+              sudo docker ps -a | grep mini-bank
               sudo docker logs mini-bank
+              sudo docker inspect mini-bank --format='{{.State.Status}}: {{.State.Error}}'
               exit 1
             fi
 
@@ -287,7 +304,7 @@ jobs:
             sudo docker logs mini-bank 2>/dev/null || echo "No logs available"
 
             echo "Port check:"
-            sudo netstat -tlnp | grep 8081 || echo "Port 8081 not listening"
+            sudo ss -tlnp | grep 8081 || sudo lsof -i :8081 || echo "Port 8081 not listening"
 
             echo "Docker images:"
             sudo docker images | grep mini-bank || echo "No mini-bank image found"

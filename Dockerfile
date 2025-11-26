@@ -14,4 +14,6 @@ COPY . .
 
 EXPOSE 8081
 
+WORKDIR /app/src
+
 CMD ["python", "main.py"]
