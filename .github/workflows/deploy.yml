@@ -15,7 +15,7 @@ jobs:
 
       - name: Create deployment archive
         run: |
-          tar -czf deploy.tar.gz --exclude='.git' --exclude='venv' --exclude='__pycache__' --exclude='*.pyc' .
+          tar -czf deploy.tar.gz --exclude='.git' --exclude='venv' --exclude='__pycache__' --exclude='*.pyc' --exclude='deploy.tar.gz' .
 
       - name: Deploy to VM
         uses: appleboy/scp-action@v0.1.7
