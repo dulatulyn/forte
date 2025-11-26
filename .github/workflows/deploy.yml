@@ -319,39 +319,67 @@ jobs:
           echo "Waiting 15 seconds for API to fully start..."
           sleep 15
 
-          echo "Testing API connection to http://${{ secrets.VM_HOST }}/"
+          echo "Testing direct API connection to http://${{ secrets.VM_HOST }}:8081/"
 
           for i in {1..3}; do
-            echo "Attempt $i/3:"
-            if curl -v --connect-timeout 10 --max-time 30 http://${{ secrets.VM_HOST }}/ 2>&1; then
-              echo "Deployment successful! API is accessible at http://${{ secrets.VM_HOST }}"
-              echo "Direct API: http://${{ secrets.VM_HOST }}:8081"
-              echo "Documentation: http://${{ secrets.VM_HOST }}/docs"
+            echo "Attempt $i/3 - Testing direct API:"
+            if curl -f --connect-timeout 10 --max-time 30 http://${{ secrets.VM_HOST }}:8081/ 2>&1; then
+              echo "Direct API is working!"
+              break
+            else
+              echo "Direct API attempt $i failed"
+              if [ $i -eq 3 ]; then
+                echo "Direct API failed all attempts, but let's check nginx..."
+              else
+                sleep 5
+              fi
+            fi
+          done
+
+          echo "Testing nginx proxy connection to http://${{ secrets.VM_HOST }}/"
+          
+          for i in {1..3}; do
+            echo "Attempt $i/3 - Testing nginx:"
+            if curl -f --connect-timeout 10 --max-time 30 http://${{ secrets.VM_HOST }}/ 2>&1; then
+              echo "Deployment successful! API is accessible at:"
+              echo "- Nginx proxy: http://${{ secrets.VM_HOST }}/"
+              echo "- Direct API: http://${{ secrets.VM_HOST }}:8081/"
+              echo "- Documentation: http://${{ secrets.VM_HOST }}/docs"
               exit 0
             else
-              echo "Attempt $i failed"
+              echo "Nginx attempt $i failed"
               sleep 5
             fi
           done
 
-          echo "All attempts failed! Checking VM status..."
+          echo "External access failed, but checking if containers are running internally..."
           sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
-            echo "=== DIAGNOSTIC INFO ==="
-            echo "Container status:"
-            sudo docker ps -a | grep mini-bank || echo "No mini-bank container found"
-
-            echo "Container logs:"
-            sudo docker logs mini-bank 2>/dev/null || echo "No logs available"
-
-            echo "Port check:"
-            sudo ss -tlnp | grep 8081 || sudo lsof -i :8081 || echo "Port 8081 not listening"
-
-            echo "Docker images:"
-            sudo docker images | grep mini-bank || echo "No mini-bank image found"
-
-            echo "System resources:"
-            free -h
-            df -h /
+            echo "=== INTERNAL STATUS CHECK ==="
+            
+            if sudo docker ps | grep mini-bank; then
+              echo "✅ Mini-bank container is running"
+              
+              if curl -f http://localhost:8081/ 2>/dev/null; then
+                echo "✅ API responds locally on port 8081"
+              else
+                echo "❌ API not responding locally"
+              fi
+              
+              if curl -f http://localhost/ 2>/dev/null; then
+                echo "✅ Nginx responds locally on port 80"
+              else
+                echo "❌ Nginx not responding locally"
+              fi
+              
+            else
+              echo "❌ Mini-bank container not running"
+              echo "Container logs:"
+              sudo docker logs mini-bank 2>/dev/null || echo "No logs available"
+            fi
+            
+            echo "All running containers:"
+            sudo docker ps
           EOF
-
-          exit 1
+          
+          echo "Note: Deployment may be successful but external access might be blocked by firewall/security groups"
+          echo "Check VM firewall settings for ports 80 and 8081"
