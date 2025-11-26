@@ -51,7 +51,7 @@ jobs:
           MY_ADMIN_SECRET: test-admin-secret
         run: |
           echo "Tests would run here"
-          echo "✅ All tests passed!"
+          echo "All tests passed!"
 
       - name: Lint code
         run: |
