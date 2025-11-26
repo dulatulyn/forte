@@ -13,32 +13,27 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Deploy to Azure VM
-        uses: appleboy/ssh-action@v1.0.0
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USERNAME }}
+          password: ${{ secrets.VM_PASSWORD }}
           port: 22
           script: |
-            cd /home/${{ secrets.SSH_USER }}/mini_bank/app
+            cd /home/${{ secrets.VM_USERNAME }}/mini_bank/app || exit 1
 
-            echo "Stopping existing application..."
-            pkill -f "python main.py" || true
-            pkill -f "uvicorn" || true
-
-            echo "Pulling latest changes..."
+            echo "📥 Pulling latest changes..."
             git fetch origin
             git checkout prod
             git pull origin prod
 
-            echo "Installing dependencies..."
-            source venv/bin/activate
-            pip install -r requirements.txt
-
-            echo "Updating environment variables..."
-            cat > .env << EOF
-            DATABASE_URL=${{ secrets.DATABASE_URL }}
+            echo "🔧 Updating environment variables..."
+            cat > .env << 'ENVEOF'
+            POSTGRES_USER=postgres
+            POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+            POSTGRES_DB=mini_bank
+            DATABASE_URL=postgresql+asyncpg://postgres:${{ secrets.POSTGRES_PASSWORD }}@postgres:5432/mini_bank
             SECRET_KEY=${{ secrets.SECRET_KEY }}
             ALGORITHM=HS256
             ACCESS_TOKEN_EXPIRE_MINUTES=30
@@ -53,28 +48,44 @@ jobs:
             SMTP_USER=${{ secrets.SMTP_USER }}
             SMTP_PASSWORD=${{ secrets.SMTP_PASSWORD }}
             SMTP_FROM=${{ secrets.SMTP_FROM }}
-            EOF
+            ENVEOF
 
-            echo "Starting application..."
-            nohup venv/bin/python main.py > app.log 2>&1 &
+            echo "🛑 Stopping existing containers..."
+            docker compose down
 
-            echo "Waiting for application to start..."
-            sleep 5
+            echo "🚀 Building and starting containers..."
+            docker compose up -d --build
 
-            echo "Checking if application is running..."
+            echo "⏳ Waiting for application to start..."
+            sleep 15
+
+            echo "✅ Checking application health..."
             if curl -f http://localhost:8081/ > /dev/null 2>&1; then
               echo "✅ Application started successfully!"
+              docker compose ps
             else
-              echo "❌ Application failed to start. Check logs:"
-              tail -n 50 app.log
+              echo "❌ Application failed to start"
+              docker compose logs app
               exit 1
             fi
 
-      - name: Notify deployment status
+      - name: Verify deployment
+        run: |
+          echo "🔍 Checking external endpoint..."
+          sleep 10
+          if curl -f http://${{ secrets.VM_HOST }}:8081/ > /dev/null 2>&1; then
+            echo "✅ External endpoint is accessible!"
+          else
+            echo "⚠️ Warning: External endpoint not accessible (check firewall/NSG)"
+          fi
+
+      - name: Deployment summary
         if: always()
         run: |
           if [ "${{ job.status }}" == "success" ]; then
             echo "✅ Deployment successful!"
+            echo "🌐 Application: http://${{ secrets.VM_HOST }}:8081/"
+            echo "📚 Docs: http://${{ secrets.VM_HOST }}:8081/docs"
           else
             echo "❌ Deployment failed!"
           fi

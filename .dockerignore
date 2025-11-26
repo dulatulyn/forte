@@ -1,0 +1,16 @@
+.env
+*.db
+__pycache__
+*.pyc
+.git
+.github
+venv
+.venv
+*.log
+.DS_Store
+.idea
+.vscode
+*.swp
+README.md
+.gitignore
+docker-compose.yml
