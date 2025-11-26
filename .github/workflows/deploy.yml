@@ -85,13 +85,6 @@ jobs:
             exit 1
           fi
 
-          if sshpass -p "${{ secrets.VM_PASSWORD }}" scp -o StrictHostKeyChecking=no docker-compose.yml ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }}:/tmp/; then
-            echo "Docker compose copied successfully"
-          else
-            echo "Failed to copy docker compose to VM"
-            exit 1
-          fi
-
       - name: Deploy to VM
         run: |
           echo "Starting deployment on VM..."
@@ -141,9 +134,12 @@ jobs:
             SMTP_FROM=${{ secrets.SMTP_FROM }}
             ENVEOF
 
-            sudo cp /tmp/docker-compose.yml .
+            echo "Environment file created. Contents:"
+            sudo cat .env
 
             echo "Starting PostgreSQL container..."
+            echo "Running: sudo docker run -d --name postgres --restart unless-stopped -e POSTGRES_PASSWORD=*** -e POSTGRES_DB=mini_bank -p 5432:5432 -v postgres_data:/var/lib/postgresql/data postgres:15"
+            
             POSTGRES_ID=$(sudo docker run -d \
               --name postgres \
               --restart unless-stopped \
@@ -155,21 +151,37 @@ jobs:
 
             if [ -z "$POSTGRES_ID" ]; then
               echo "Failed to start PostgreSQL container!"
+              echo "Checking if postgres container was created..."
+              sudo docker ps -a | grep postgres || echo "No postgres container found"
+              if sudo docker ps -a | grep postgres; then
+                echo "Postgres container logs:"
+                sudo docker logs postgres
+              fi
               exit 1
             fi
 
             echo "PostgreSQL container started with ID: $POSTGRES_ID"
+            echo "Checking postgres container status..."
+            sudo docker ps | grep postgres
             sleep 15
+            echo "Postgres logs after 15 seconds:"
+            sudo docker logs postgres | tail -10
 
             echo "Starting backend container..."
             
-            echo "First, let's test if we can run the image directly..."
+            echo "Environment variables being passed:"
+            echo "Available images:"
+            sudo docker images | grep mini-bank
+            
+            echo "Testing container with simple command..."
             sudo docker run --rm --name mini-bank-test \
               --link postgres:postgres \
               --env-file .env \
-              ${{ env.APP_NAME }}:latest python --version || echo "Image test failed"
+              ${{ env.APP_NAME }}:latest echo "Container can start" || echo "Basic container test failed"
             
             echo "Now starting the actual container..."
+            echo "Running: sudo docker run -d --name mini-bank --restart unless-stopped --link postgres:postgres -p 8081:8081 --env-file .env mini-bank:latest"
+            
             CONTAINER_ID=$(sudo docker run -d \
               --name mini-bank \
               --restart unless-stopped \
