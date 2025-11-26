@@ -1,4 +1,4 @@
-name: Deploy to Azure VM
+name: Deploy to Production
 
 on:
   push:
@@ -13,7 +13,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Deploy via SSH
+      - name: Deploy to VM
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.VM_HOST }}
@@ -21,14 +21,16 @@ jobs:
           password: ${{ secrets.VM_PASSWORD }}
           port: 22
           script: |
-            cd $HOME/forte/app || { echo "Directory not found"; exit 1; }
+            cd /opt/forte || mkdir -p /opt/forte && cd /opt/forte
 
-            echo "📥 Pulling latest changes..."
+            if [ ! -d ".git" ]; then
+              git clone https://github.com/${{ github.repository }}.git .
+            fi
+
             git fetch origin
             git checkout prod
             git pull origin prod
 
-            echo "🔧 Updating environment variables..."
             cat > .env << 'ENVEOF'
             POSTGRES_USER=postgres
             POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
@@ -50,42 +52,36 @@ jobs:
             SMTP_FROM=${{ secrets.SMTP_FROM }}
             ENVEOF
 
-            echo "🛑 Stopping existing containers..."
             docker compose down
-
-            echo "🚀 Building and starting containers..."
             docker compose up -d --build
 
-            echo "⏳ Waiting for application to start..."
             sleep 15
 
-            echo "✅ Checking application health..."
             if curl -f http://localhost:8081/ > /dev/null 2>&1; then
-              echo "✅ Application started successfully!"
+              echo "Application started successfully"
               docker compose ps
             else
-              echo "❌ Application failed to start"
+              echo "Application failed to start"
               docker compose logs app
               exit 1
             fi
 
       - name: Verify deployment
         run: |
-          echo "🔍 Checking external endpoint..."
           sleep 10
           if curl -f http://${{ secrets.VM_HOST }}:8081/ > /dev/null 2>&1; then
-            echo "✅ External endpoint is accessible!"
+            echo "External endpoint is accessible"
           else
-            echo "⚠️ Warning: External endpoint not accessible (check firewall/NSG)"
+            echo "Warning: External endpoint not accessible"
           fi
 
-      - name: Deployment summary
+      - name: Summary
         if: always()
         run: |
           if [ "${{ job.status }}" == "success" ]; then
-            echo "✅ Deployment successful!"
-            echo "🌐 Application: http://${{ secrets.VM_HOST }}:8081/"
-            echo "📚 Docs: http://${{ secrets.VM_HOST }}:8081/docs"
+            echo "Deployment successful"
+            echo "Application: http://${{ secrets.VM_HOST }}:8081/"
+            echo "Docs: http://${{ secrets.VM_HOST }}:8081/docs"
           else
-            echo "❌ Deployment failed!"
+            echo "Deployment failed"
           fi
