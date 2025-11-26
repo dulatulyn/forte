@@ -13,7 +13,21 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Create deployment archive
+        run: |
+          tar -czf deploy.tar.gz --exclude='.git' --exclude='venv' --exclude='__pycache__' --exclude='*.pyc' .
+
       - name: Deploy to VM
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USERNAME }}
+          password: ${{ secrets.VM_PASSWORD }}
+          port: 22
+          source: "deploy.tar.gz"
+          target: "/tmp/"
+
+      - name: Extract and run
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.VM_HOST }}
@@ -23,15 +37,11 @@ jobs:
           script: |
             DEPLOY_DIR="forte"
 
-            if [ ! -d "$DEPLOY_DIR" ]; then
-              git clone https://github.com/${{ github.repository }}.git $DEPLOY_DIR
-            fi
-
+            mkdir -p $DEPLOY_DIR
             cd $DEPLOY_DIR
 
-            git fetch origin
-            git checkout prod
-            git pull origin prod
+            tar -xzf /tmp/deploy.tar.gz
+            rm /tmp/deploy.tar.gz
 
             cat > .env << 'ENVEOF'
             POSTGRES_USER=postgres
