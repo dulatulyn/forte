@@ -120,7 +120,7 @@ jobs:
             sudo mkdir -p /opt/mini-bank
             cd /opt/mini-bank
 
-            sudo cat > .env << 'ENVEOF'
+            sudo tee .env > /dev/null << 'ENVEOF'
             POSTGRES_USER=postgres
             POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
             POSTGRES_DB=mini_bank
