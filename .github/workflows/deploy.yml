@@ -162,6 +162,14 @@ jobs:
             sleep 15
 
             echo "Starting backend container..."
+            
+            echo "First, let's test if we can run the image directly..."
+            sudo docker run --rm --name mini-bank-test \
+              --link postgres:postgres \
+              --env-file .env \
+              ${{ env.APP_NAME }}:latest python --version || echo "Image test failed"
+            
+            echo "Now starting the actual container..."
             CONTAINER_ID=$(sudo docker run -d \
               --name mini-bank \
               --restart unless-stopped \
@@ -172,23 +180,43 @@ jobs:
 
             if [ -z "$CONTAINER_ID" ]; then
               echo "Failed to start backend container!"
-              echo "Checking if container exists but failed..."
-              sudo docker ps -a | grep mini-bank || echo "No container found"
-              sudo docker logs mini-bank 2>/dev/null || echo "No container logs"
+              echo "Docker run command failed. Checking any created container..."
+              sudo docker ps -a | grep mini-bank || echo "No container found at all"
+              if sudo docker ps -a | grep mini-bank; then
+                echo "Container was created but failed. Getting logs..."
+                sudo docker logs mini-bank
+              fi
+              echo "Trying to run container in foreground to see immediate errors..."
+              sudo docker run --rm --name mini-bank-debug \
+                --link postgres:postgres \
+                --env-file .env \
+                ${{ env.APP_NAME }}:latest || echo "Foreground run failed"
               exit 1
             fi
 
             echo "Backend container started with ID: $CONTAINER_ID"
             
+            echo "Immediate status check..."
+            sudo docker ps -a | grep mini-bank
+            
+            echo "Waiting 5 seconds and checking logs..."
+            sleep 5
+            sudo docker logs mini-bank
+            
             echo "Waiting for container to initialize..."
             sleep 10
             
-            echo "Checking container health..."
+            echo "Final container health check..."
             if ! sudo docker ps | grep mini-bank; then
-              echo "Container stopped! Checking logs..."
+              echo "Container stopped! Full diagnostics..."
+              echo "Container status:"
+              sudo docker ps -a | grep mini-bank
+              echo "Container logs:"
               sudo docker logs mini-bank
               echo "Container inspect:"
               sudo docker inspect mini-bank --format='{{.State.Status}}: {{.State.Error}}'
+              echo "Exit code:"
+              sudo docker inspect mini-bank --format='{{.State.ExitCode}}'
               exit 1
             fi
 

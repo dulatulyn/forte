@@ -16,4 +16,4 @@ EXPOSE 8081
 
 WORKDIR /app/src
 
-CMD ["python", "main.py"]
+CMD ["python", "main_simple.py"]
