@@ -1,99 +1,300 @@
-name: Deploy to Production
+name: CI/CD Pipeline
 
 on:
   push:
-    branches:
-      - prod
+    branches: [ prod ]
+  workflow_dispatch:
+
+env:
+  APP_NAME: mini-bank
+  PYTHON_VERSION: '3.11'
 
 jobs:
-  deploy:
+  test:
+    name: Tests
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+    - uses: actions/checkout@v4
 
-      - name: Create deployment archive
-        run: |
-          tar -czf deploy.tar.gz --exclude='.git' --exclude='venv' --exclude='__pycache__' --exclude='*.pyc' --exclude='deploy.tar.gz' .
+    - name: Set up Python version
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Deploy to VM
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.VM_HOST }}
-          username: ${{ secrets.VM_USERNAME }}
-          password: ${{ secrets.VM_PASSWORD }}
-          port: 22
-          source: "deploy.tar.gz"
-          target: "/tmp/"
+    - name: Create and start virtual environment
+      run: |
+        python -m venv venv
+        source venv/bin/activate
 
-      - name: Extract and run
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.VM_HOST }}
-          username: ${{ secrets.VM_USERNAME }}
-          password: ${{ secrets.VM_PASSWORD }}
-          port: 22
-          script: |
-            DEPLOY_DIR="forte"
+    - name: Install dependencies
+      run: |
+        source venv/bin/activate
+        pip install -r requirements.txt
 
-            mkdir -p $DEPLOY_DIR
-            cd $DEPLOY_DIR
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: test
 
-            tar -xzf /tmp/deploy.tar.gz
-            rm /tmp/deploy.tar.gz
+    steps:
+    - uses: actions/checkout@v4
 
-            cat > .env << 'ENVEOF'
-            POSTGRES_USER=postgres
-            POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
-            POSTGRES_DB=mini_bank
-            DATABASE_URL=postgresql+asyncpg://postgres:${{ secrets.POSTGRES_PASSWORD }}@postgres:5432/mini_bank
-            SECRET_KEY=${{ secrets.SECRET_KEY }}
-            ALGORITHM=HS256
-            ACCESS_TOKEN_EXPIRE_MINUTES=30
-            MY_ADMIN_SECRET=${{ secrets.MY_ADMIN_SECRET }}
-            APP_NAME=Mini Bank API
-            APP_VERSION=1.0.0
-            DEBUG=False
-            HOST=0.0.0.0
-            PORT=8081
-            SMTP_HOST=smtp.gmail.com
-            SMTP_PORT=587
-            SMTP_USER=${{ secrets.SMTP_USER }}
-            SMTP_PASSWORD=${{ secrets.SMTP_PASSWORD }}
-            SMTP_FROM=${{ secrets.SMTP_FROM }}
-            ENVEOF
+    - name: Build Docker image
+      run: |
+        docker build -t ${{ env.APP_NAME }}:latest .
 
-            sudo docker compose down
-            sudo docker compose up -d --build
+    - name: Save Docker image
+      run: |
+        docker save ${{ env.APP_NAME }}:latest | gzip > ${{ env.APP_NAME }}.tar.gz
 
-            sleep 15
+    - name: Upload Docker image artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: docker-image
+        path: ${{ env.APP_NAME }}.tar.gz
+        retention-days: 1
 
-            if curl -f http://localhost:8081/ > /dev/null 2>&1; then
-              echo "Application started successfully"
-              sudo docker compose ps
-            else
-              echo "Application failed to start"
-              sudo docker compose logs app
-              exit 1
-            fi
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+    needs: build
 
-      - name: Verify deployment
-        run: |
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Download Docker image artifact
+      uses: actions/download-artifact@v4
+      with:
+        name: docker-image
+
+    - name: Install sshpass
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y sshpass
+
+    - name: Copy files to VM
+      run: |
+        echo "Copying files to VM..."
+        echo "Docker image size: $(ls -lh ${{ env.APP_NAME }}.tar.gz)"
+
+        if sshpass -p "${{ secrets.VM_PASSWORD }}" scp -o StrictHostKeyChecking=no ${{ env.APP_NAME }}.tar.gz ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }}:/tmp/; then
+          echo "Docker image copied successfully"
+        else
+          echo "Failed to copy Docker image to VM"
+          exit 1
+        fi
+
+        if sshpass -p "${{ secrets.VM_PASSWORD }}" scp -o StrictHostKeyChecking=no docker-compose.yml ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }}:/tmp/; then
+          echo "Docker compose copied successfully"
+        else
+          echo "Failed to copy docker compose to VM"
+          exit 1
+        fi
+
+    - name: Deploy to VM
+      run: |
+        echo "Starting deployment on VM..."
+        sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
+          set -e
+
+          echo "Checking Docker installation..."
+          if ! command -v docker &> /dev/null; then
+            echo "Docker is not installed!"
+            exit 1
+          fi
+
+          echo "Docker version: $(docker --version)"
+
+          echo "Stopping existing containers..."
+          sudo docker stop mini-bank postgres nginx 2>/dev/null || echo "No existing containers to stop"
+          sudo docker rm mini-bank postgres nginx 2>/dev/null || echo "No existing containers to remove"
+
+          echo "Loading new Docker image..."
+          if ! sudo docker load < /tmp/${{ env.APP_NAME }}.tar.gz; then
+            echo "Failed to load Docker image!"
+            exit 1
+          fi
+
+          echo "Setting up environment..."
+          mkdir -p /opt/mini-bank
+          cd /opt/mini-bank
+
+          cat > .env << 'ENVEOF'
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+          POSTGRES_DB=mini_bank
+          DATABASE_URL=postgresql+asyncpg://postgres:${{ secrets.POSTGRES_PASSWORD }}@postgres:5432/mini_bank
+          SECRET_KEY=${{ secrets.SECRET_KEY }}
+          ALGORITHM=HS256
+          ACCESS_TOKEN_EXPIRE_MINUTES=30
+          MY_ADMIN_SECRET=${{ secrets.MY_ADMIN_SECRET }}
+          APP_NAME=Mini Bank API
+          APP_VERSION=1.0.0
+          DEBUG=False
+          HOST=0.0.0.0
+          PORT=8081
+          SMTP_HOST=smtp.gmail.com
+          SMTP_PORT=587
+          SMTP_USER=${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD=${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM=${{ secrets.SMTP_FROM }}
+          ENVEOF
+
+          cp /tmp/docker-compose.yml .
+
+          echo "Starting PostgreSQL container..."
+          POSTGRES_ID=$(sudo docker run -d \
+            --name postgres \
+            --restart unless-stopped \
+            -e POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }} \
+            -e POSTGRES_DB=mini_bank \
+            -p 5432:5432 \
+            -v postgres_data:/var/lib/postgresql/data \
+            postgres:15)
+
+          if [ -z "$POSTGRES_ID" ]; then
+            echo "Failed to start PostgreSQL container!"
+            exit 1
+          fi
+
+          echo "PostgreSQL container started with ID: $POSTGRES_ID"
+          sleep 15
+
+          echo "Starting backend container..."
+          CONTAINER_ID=$(sudo docker run -d \
+            --name mini-bank \
+            --restart unless-stopped \
+            --link postgres:postgres \
+            -p 8081:8081 \
+            --env-file .env \
+            ${{ env.APP_NAME }}:latest)
+
+          if [ -z "$CONTAINER_ID" ]; then
+            echo "Failed to start backend container!"
+            exit 1
+          fi
+
+          echo "Backend container started with ID: $CONTAINER_ID"
+
+          echo "Starting nginx container..."
+          BACKEND_IP=$(sudo docker inspect mini-bank | grep '"IPAddress"' | head -1 | cut -d'"' -f4)
+          echo "Backend IP: $BACKEND_IP"
+
+          cat > /tmp/nginx-deploy.conf << NGINXEOF
+          server {
+              listen 80;
+              listen [::]:80;
+              server_name _;
+              client_max_body_size 100M;
+              location / {
+                  proxy_pass http://$BACKEND_IP:8081;
+                  proxy_set_header Host \$host;
+                  proxy_set_header X-Real-IP \$remote_addr;
+                  proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+                  proxy_set_header X-Forwarded-Proto \$scheme;
+                  add_header Access-Control-Allow-Origin * always;
+                  add_header Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS" always;
+                  add_header Access-Control-Allow-Headers "Authorization, Content-Type" always;
+                  if (\$request_method = OPTIONS) { return 204; }
+              }
+              location /health {
+                  proxy_pass http://$BACKEND_IP:8081/;
+              }
+          }
+          NGINXEOF
+
+          NGINX_ID=$(sudo docker run -d \
+            --name nginx \
+            --restart unless-stopped \
+            -p 80:80 \
+            -v /tmp/nginx-deploy.conf:/etc/nginx/conf.d/default.conf:ro \
+            nginx:latest)
+
+          if [ -z "$NGINX_ID" ]; then
+            echo "Failed to start nginx container!"
+            exit 1
+          fi
+
+          echo "Nginx container started with ID: $NGINX_ID"
+
           sleep 10
-          if curl -f http://${{ secrets.VM_HOST }}:8081/ > /dev/null 2>&1; then
-            echo "External endpoint is accessible"
-          else
-            echo "Warning: External endpoint not accessible"
+          echo "Checking container status..."
+
+          if ! sudo docker ps | grep mini-bank; then
+            echo "Backend container is not running! Checking logs..."
+            sudo docker logs mini-bank
+            exit 1
           fi
 
-      - name: Summary
-        if: always()
-        run: |
-          if [ "${{ job.status }}" == "success" ]; then
-            echo "Deployment successful"
-            echo "Application: http://${{ secrets.VM_HOST }}:8081/"
-            echo "Docs: http://${{ secrets.VM_HOST }}:8081/docs"
-          else
-            echo "Deployment failed"
+          if ! sudo docker ps | grep nginx; then
+            echo "Nginx container is not running! Checking logs..."
+            sudo docker logs nginx
+            exit 1
           fi
+
+          echo "All containers are running successfully!"
+
+          echo "Testing backend endpoint (port 8081)..."
+          if curl -f http://localhost:8081/ > /dev/null 2>&1; then
+            echo "Backend API is responding!"
+          else
+            echo "Backend API is not responding yet"
+          fi
+
+          echo "Testing nginx endpoint (port 80)..."
+          if curl -f http://localhost/ > /dev/null 2>&1; then
+            echo "Nginx is responding!"
+          else
+            echo "Nginx is not responding yet"
+          fi
+
+          echo "Container status:"
+          sudo docker ps | grep -E "(mini-bank|postgres|nginx)"
+
+          rm -f /tmp/${{ env.APP_NAME }}.tar.gz
+          echo "Cleanup completed"
+        EOF
+
+    - name: Verify deployment
+      run: |
+        echo "Final verification..."
+        echo "Waiting 15 seconds for API to fully start..."
+        sleep 15
+
+        echo "Testing API connection to http://${{ secrets.VM_HOST }}/"
+
+        for i in {1..3}; do
+          echo "Attempt $i/3:"
+          if curl -v --connect-timeout 10 --max-time 30 http://${{ secrets.VM_HOST }}/ 2>&1; then
+            echo "Deployment successful! API is accessible at http://${{ secrets.VM_HOST }}"
+            echo "Direct API: http://${{ secrets.VM_HOST }}:8081"
+            echo "Documentation: http://${{ secrets.VM_HOST }}/docs"
+            exit 0
+          else
+            echo "Attempt $i failed"
+            sleep 5
+          fi
+        done
+
+        echo "All attempts failed! Checking VM status..."
+        sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
+          echo "=== DIAGNOSTIC INFO ==="
+          echo "Container status:"
+          sudo docker ps -a | grep mini-bank || echo "No mini-bank container found"
+
+          echo "Container logs:"
+          sudo docker logs mini-bank 2>/dev/null || echo "No logs available"
+
+          echo "Port check:"
+          sudo netstat -tlnp | grep 8081 || echo "Port 8081 not listening"
+
+          echo "Docker images:"
+          sudo docker images | grep mini-bank || echo "No mini-bank image found"
+
+          echo "System resources:"
+          free -h
+          df -h /
+        EOF
+
+        exit 1
