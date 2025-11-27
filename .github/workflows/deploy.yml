@@ -75,10 +75,10 @@ jobs:
 
       - name: Test SSH connection
         run: |
-          echo "Testing SSH connection to VM..."
+          echo "Testing SSH connection to VM on port 8022..."
           for i in {1..3}; do
             echo "Attempt $i/3"
-            if sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} "echo 'SSH connection successful'"; then
+            if sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 -p 8022 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} "echo 'SSH connection successful'"; then
               echo "SSH connection established"
               exit 0
             else
@@ -96,7 +96,7 @@ jobs:
 
           for i in {1..3}; do
             echo "Copy attempt $i/3"
-            if sshpass -p "${{ secrets.VM_PASSWORD }}" scp -o StrictHostKeyChecking=no -o ConnectTimeout=30 ${{ env.APP_NAME }}.tar.gz ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }}:/tmp/; then
+            if sshpass -p "${{ secrets.VM_PASSWORD }}" scp -o StrictHostKeyChecking=no -o ConnectTimeout=30 -P 8022 ${{ env.APP_NAME }}.tar.gz ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }}:/tmp/; then
               echo "Docker image copied successfully"
               exit 0
             else
@@ -110,7 +110,7 @@ jobs:
       - name: Deploy to VM
         run: |
           echo "Starting deployment on VM..."
-          sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
+          sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -p 8022 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
             set -e
 
             echo "Checking Docker installation..."
@@ -358,7 +358,7 @@ jobs:
           done
 
           echo "External access failed, but checking if containers are running internally..."
-          sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
+          sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -p 8022 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
             echo "=== INTERNAL STATUS CHECK ==="
             
             if sudo docker ps | grep mini-bank; then
