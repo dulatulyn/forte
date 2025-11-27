@@ -73,17 +73,39 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y sshpass
 
+      - name: Test SSH connection
+        run: |
+          echo "Testing SSH connection to VM..."
+          for i in {1..3}; do
+            echo "Attempt $i/3"
+            if sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} "echo 'SSH connection successful'"; then
+              echo "SSH connection established"
+              exit 0
+            else
+              echo "SSH connection failed, retrying..."
+              sleep 5
+            fi
+          done
+          echo "Failed to establish SSH connection after 3 attempts"
+          exit 1
+
       - name: Copy files to VM
         run: |
           echo "Copying files to VM..."
           echo "Docker image size: $(ls -lh ${{ env.APP_NAME }}.tar.gz)"
 
-          if sshpass -p "${{ secrets.VM_PASSWORD }}" scp -o StrictHostKeyChecking=no ${{ env.APP_NAME }}.tar.gz ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }}:/tmp/; then
-            echo "Docker image copied successfully"
-          else
-            echo "Failed to copy Docker image to VM"
-            exit 1
-          fi
+          for i in {1..3}; do
+            echo "Copy attempt $i/3"
+            if sshpass -p "${{ secrets.VM_PASSWORD }}" scp -o StrictHostKeyChecking=no -o ConnectTimeout=30 ${{ env.APP_NAME }}.tar.gz ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }}:/tmp/; then
+              echo "Docker image copied successfully"
+              exit 0
+            else
+              echo "Copy failed, retrying..."
+              sleep 5
+            fi
+          done
+          echo "Failed to copy Docker image to VM after 3 attempts"
+          exit 1
 
       - name: Deploy to VM
         run: |
