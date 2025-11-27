@@ -236,28 +236,28 @@ jobs:
             BACKEND_IP=$(sudo docker inspect mini-bank | grep '"IPAddress"' | head -1 | cut -d'"' -f4)
             echo "Backend IP: $BACKEND_IP"
 
-            cat > /tmp/nginx-deploy.conf << NGINXEOF
-            server {
-                listen 80;
-                listen [::]:80;
-                server_name _;
-                client_max_body_size 100M;
-                location / {
-                    proxy_pass http://$BACKEND_IP:8081;
-                    proxy_set_header Host \$host;
-                    proxy_set_header X-Real-IP \$remote_addr;
-                    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-                    proxy_set_header X-Forwarded-Proto \$scheme;
-                    add_header Access-Control-Allow-Origin * always;
-                    add_header Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS" always;
-                    add_header Access-Control-Allow-Headers "Authorization, Content-Type" always;
-                    if (\$request_method = OPTIONS) { return 204; }
-                }
-                location /health {
-                    proxy_pass http://$BACKEND_IP:8081/;
-                }
-            }
-            NGINXEOF
+            sudo tee /tmp/nginx-deploy.conf > /dev/null << NGINXEOF
+server {
+    listen 80;
+    listen [::]:80;
+    server_name _;
+    client_max_body_size 100M;
+    location / {
+        proxy_pass http://$BACKEND_IP:8081;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        add_header Access-Control-Allow-Origin * always;
+        add_header Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS" always;
+        add_header Access-Control-Allow-Headers "Authorization, Content-Type" always;
+        if (\$request_method = OPTIONS) { return 204; }
+    }
+}
+NGINXEOF
+
+            echo "Nginx config created. Content:"
+            cat /tmp/nginx-deploy.conf
 
             NGINX_ID=$(sudo docker run -d \
               --name nginx \
