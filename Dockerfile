@@ -14,6 +14,4 @@ COPY . .
 
 EXPOSE 8080
 
-WORKDIR /app/src
-
-CMD ["python", "main.py"]
+CMD ["python", "-m", "src.main"]
