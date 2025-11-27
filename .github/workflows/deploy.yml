@@ -75,10 +75,10 @@ jobs:
 
       - name: Test SSH connection
         run: |
-          echo "Testing SSH connection to VM on port 8022..."
+          echo "Testing SSH connection to VM on port 22..."
           for i in {1..3}; do
             echo "Attempt $i/3"
-            if sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 -p 8022 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} "echo 'SSH connection successful'"; then
+            if sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 -p 22 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} "echo 'SSH connection successful'"; then
               echo "SSH connection established"
               exit 0
             else
@@ -96,7 +96,7 @@ jobs:
 
           for i in {1..3}; do
             echo "Copy attempt $i/3"
-            if sshpass -p "${{ secrets.VM_PASSWORD }}" scp -o StrictHostKeyChecking=no -o ConnectTimeout=30 -P 8022 ${{ env.APP_NAME }}.tar.gz ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }}:/tmp/; then
+            if sshpass -p "${{ secrets.VM_PASSWORD }}" scp -o StrictHostKeyChecking=no -o ConnectTimeout=30 -P 22 ${{ env.APP_NAME }}.tar.gz ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }}:/tmp/; then
               echo "Docker image copied successfully"
               exit 0
             else
@@ -110,7 +110,7 @@ jobs:
       - name: Deploy to VM
         run: |
           echo "Starting deployment on VM..."
-          sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -p 8022 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
+          sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -p 22 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
             set -e
 
             echo "Checking Docker installation..."
@@ -148,7 +148,7 @@ jobs:
             APP_VERSION=1.0.0
             DEBUG=False
             HOST=0.0.0.0
-            PORT=8081
+            PORT=8080
             SMTP_HOST=smtp.gmail.com
             SMTP_PORT=587
             SMTP_USER=${{ secrets.SMTP_USER }}
@@ -202,13 +202,13 @@ jobs:
               ${{ env.APP_NAME }}:latest echo "Container can start" || echo "Basic container test failed"
             
             echo "Now starting the actual container..."
-            echo "Running: sudo docker run -d --name mini-bank --restart unless-stopped --link postgres:postgres -p 8081:8081 --env-file .env mini-bank:latest"
+            echo "Running: sudo docker run -d --name mini-bank --restart unless-stopped --link postgres:postgres -p 8080:8080 --env-file .env mini-bank:latest"
             
             CONTAINER_ID=$(sudo docker run -d \
               --name mini-bank \
               --restart unless-stopped \
               --link postgres:postgres \
-              -p 8081:8081 \
+              -p 8080:8080 \
               --env-file .env \
               ${{ env.APP_NAME }}:latest)
 
@@ -259,7 +259,7 @@ jobs:
             echo "Backend IP: $BACKEND_IP"
 
             echo "Creating nginx config..."
-            sudo bash -c "printf 'server {\n    listen 80;\n    listen [::]:80;\n    server_name _;\n    client_max_body_size 100M;\n    location / {\n        proxy_pass http://%s:8081;\n        proxy_set_header Host \$host;\n        proxy_set_header X-Real-IP \$remote_addr;\n        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto \$scheme;\n        add_header Access-Control-Allow-Origin * always;\n        add_header Access-Control-Allow-Methods \"GET, POST, PUT, DELETE, OPTIONS\" always;\n        add_header Access-Control-Allow-Headers \"Authorization, Content-Type\" always;\n        if (\$request_method = OPTIONS) { return 204; }\n    }\n}\n' '$BACKEND_IP' > /tmp/nginx-deploy.conf"
+            sudo bash -c "printf 'server {\n    listen 80;\n    listen [::]:80;\n    server_name _;\n    client_max_body_size 100M;\n    location / {\n        proxy_pass http://%s:8080;\n        proxy_set_header Host \$host;\n        proxy_set_header X-Real-IP \$remote_addr;\n        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto \$scheme;\n        add_header Access-Control-Allow-Origin * always;\n        add_header Access-Control-Allow-Methods \"GET, POST, PUT, DELETE, OPTIONS\" always;\n        add_header Access-Control-Allow-Headers \"Authorization, Content-Type\" always;\n        if (\$request_method = OPTIONS) { return 204; }\n    }\n}\n' '$BACKEND_IP' > /tmp/nginx-deploy.conf"
 
             echo "Nginx config created. Content:"
             cat /tmp/nginx-deploy.conf
@@ -297,8 +297,8 @@ jobs:
 
             echo "All containers are running successfully!"
 
-            echo "Testing backend endpoint (port 8081)..."
-            if curl -f http://localhost:8081/ > /dev/null 2>&1; then
+            echo "Testing backend endpoint (port 8080)..."
+            if curl -f http://localhost:8080/ > /dev/null 2>&1; then
               echo "Backend API is responding!"
             else
               echo "Backend API is not responding yet"
@@ -324,11 +324,11 @@ jobs:
           echo "Waiting 15 seconds for API to fully start..."
           sleep 15
 
-          echo "Testing direct API connection to http://${{ secrets.VM_HOST }}:8081/"
+          echo "Testing direct API connection to http://${{ secrets.VM_HOST }}:8080/"
 
           for i in {1..3}; do
             echo "Attempt $i/3 - Testing direct API:"
-            if curl -f --connect-timeout 10 --max-time 30 http://${{ secrets.VM_HOST }}:8081/ 2>&1; then
+            if curl -f --connect-timeout 10 --max-time 30 http://${{ secrets.VM_HOST }}:8080/ 2>&1; then
               echo "Direct API is working!"
               break
             else
@@ -348,7 +348,7 @@ jobs:
             if curl -f --connect-timeout 10 --max-time 30 http://${{ secrets.VM_HOST }}/ 2>&1; then
               echo "Deployment successful! API is accessible at:"
               echo "- Nginx proxy: http://${{ secrets.VM_HOST }}/"
-              echo "- Direct API: http://${{ secrets.VM_HOST }}:8081/"
+              echo "- Direct API: http://${{ secrets.VM_HOST }}:8080/"
               echo "- Documentation: http://${{ secrets.VM_HOST }}/docs"
               exit 0
             else
@@ -358,14 +358,14 @@ jobs:
           done
 
           echo "External access failed, but checking if containers are running internally..."
-          sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -p 8022 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
+          sshpass -p "${{ secrets.VM_PASSWORD }}" ssh -o StrictHostKeyChecking=no -p 22 ${{ secrets.VM_USERNAME }}@${{ secrets.VM_HOST }} << 'EOF'
             echo "=== INTERNAL STATUS CHECK ==="
             
             if sudo docker ps | grep mini-bank; then
               echo "✅ Mini-bank container is running"
               
-              if curl -f http://localhost:8081/ 2>/dev/null; then
-                echo "✅ API responds locally on port 8081"
+              if curl -f http://localhost:8080/ 2>/dev/null; then
+                echo "✅ API responds locally on port 8080"
               else
                 echo "❌ API not responding locally"
               fi
