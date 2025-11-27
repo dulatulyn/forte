@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = "noreply@minibank.com"
 
+    POSTGRES_PASSWORD: Optional[str] = None
+    VM_HOST: Optional[str] = None
+    VM_USERNAME: Optional[str] = None
+    VM_PASSWORD: Optional[str] = None
+
     class Config:
         env_file = ".env"
         case_sensitive = True

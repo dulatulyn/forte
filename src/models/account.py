@@ -12,7 +12,7 @@ class Account(Base):
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
     account_number = Column(String, unique=True, index=True, nullable=False)
     balance = Column(Numeric(15, 2), default=0.00)
-    currency = Column(String, default="USD")
+    currency = Column(String, default="KZT")
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 

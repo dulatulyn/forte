@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..schemas.credit_card import CreateCreditCardRequest, CreditCardResponse
+from ..schemas.credit_card import CreditCardResponse
 from ..services.credit_card import CreditCardService
 from ..repositories.credit_card import CreditCardRepository
 from ..repositories.account import AccountRepository
@@ -19,7 +19,6 @@ def get_card_service(db: AsyncSession = Depends(get_db)) -> CreditCardService:
 
 @router.post("/", response_model=CreditCardResponse)
 async def create_credit_card(
-    request: CreateCreditCardRequest,
     current_user_id: int = Depends(get_current_user_id),
     card_service: CreditCardService = Depends(get_card_service),
     db: AsyncSession = Depends(get_db)

@@ -7,6 +7,7 @@ from .db.session import init_db
 from .api import auth_router, accounts_router, transactions_router, cards_router
 from .api.admin_api import router as admin_router
 from .api.support import router as support_router
+from .api.fraud_admin import router as fraud_admin_router
 
 
 @asynccontextmanager
@@ -27,6 +28,7 @@ app.include_router(accounts_router, prefix="/api/accounts", tags=["Accounts"])
 app.include_router(transactions_router, prefix="/api/transactions", tags=["Transactions"])
 app.include_router(cards_router, prefix="/api/cards", tags=["Credit Cards"])
 app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
+app.include_router(fraud_admin_router, prefix="/api/admin/fraud", tags=["Fraud Admin"])
 app.include_router(support_router, prefix="/api/support", tags=["Support"])
 
 

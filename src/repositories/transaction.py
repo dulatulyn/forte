@@ -43,15 +43,18 @@ class TransactionRepository(TransactionRepositoryInterface):
         await self.db.refresh(transaction)
         return transaction
 
-    async def get_transactions_by_account_id(self, account_id: int) -> List[Transaction]:
-        result = await self.db.execute(
-            select(Transaction).where(
-                or_(
-                    Transaction.from_account_id == account_id,
-                    Transaction.to_account_id == account_id
-                )
-            ).order_by(Transaction.created_at.desc())
-        )
+    async def get_transactions_by_account_id(self, account_id: int, limit: Optional[int] = None) -> List[Transaction]:
+        query = select(Transaction).where(
+            or_(
+                Transaction.from_account_id == account_id,
+                Transaction.to_account_id == account_id
+            )
+        ).order_by(Transaction.created_at.desc())
+        
+        if limit:
+            query = query.limit(limit)
+            
+        result = await self.db.execute(query)
         return list(result.scalars().all())
 
     async def update_transaction_status(self, transaction_id: int, status: str) -> bool:
@@ -64,3 +67,9 @@ class TransactionRepository(TransactionRepositoryInterface):
             await self.db.flush()
             return True
         return False
+
+    async def get_transaction_by_id(self, transaction_id: int) -> Optional[Transaction]:
+        result = await self.db.execute(
+            select(Transaction).where(Transaction.id == transaction_id)
+        )
+        return result.scalar_one_or_none()

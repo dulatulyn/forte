@@ -342,7 +342,7 @@ jobs:
           done
 
           echo "Testing nginx proxy connection to http://${{ secrets.VM_HOST }}/"
-          
+
           for i in {1..3}; do
             echo "Attempt $i/3 - Testing nginx:"
             if curl -f --connect-timeout 10 --max-time 30 http://${{ secrets.VM_HOST }}/ 2>&1; then
@@ -385,6 +385,6 @@ jobs:
             echo "All running containers:"
             sudo docker ps
           EOF
-          
+
           echo "Note: Deployment may be successful but external access might be blocked by firewall/security groups"
           echo "Check VM firewall settings for ports 80 and 8080"

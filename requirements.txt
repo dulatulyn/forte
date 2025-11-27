@@ -9,3 +9,4 @@ PyJWT
 python-multipart
 python-dateutil
 psycopg2-binary
+httpx

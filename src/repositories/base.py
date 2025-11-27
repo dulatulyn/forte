@@ -1,5 +1,15 @@
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import List, Optional, TypeVar, Generic
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import DeclarativeBase
+
+T = TypeVar('T', bound=DeclarativeBase)
+
+
+class BaseRepository(Generic[T]):
+    def __init__(self, session: AsyncSession, model_class: type[T]):
+        self.session = session
+        self.model_class = model_class
 
 
 class UserRepositoryInterface(ABC):

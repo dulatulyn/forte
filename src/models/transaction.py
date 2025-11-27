@@ -28,7 +28,7 @@ class Transaction(Base):
     from_card_number = Column(String, nullable=True)
     to_card_number = Column(String, nullable=True)
     amount = Column(Numeric(15, 2), nullable=False)
-    currency = Column(String, default="USD")
+    currency = Column(String, default="KZT")
     transaction_type = Column(SQLEnum(TransactionType), nullable=False)
     status = Column(SQLEnum(TransactionStatus), default=TransactionStatus.PENDING)
     direction = Column(String, nullable=False)

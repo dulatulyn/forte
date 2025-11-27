@@ -1,3 +1,4 @@
 # Changelog
 
+- [0.0.2](./versions/0.0.2.md) - 2025.11.27 - Fraud Detection Integration
 - [0.0.1](./versions/0.0.1.md) - 2025.11.24 - Project Initialized

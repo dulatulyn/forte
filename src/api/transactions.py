@@ -15,7 +15,8 @@ router = APIRouter()
 
 def get_transaction_service(db: AsyncSession = Depends(get_db)) -> TransactionService:
     from ..repositories.credit_card import CreditCardRepository
-    return TransactionService(TransactionRepository(db), AccountRepository(db), CreditCardRepository(db))
+    from ..repositories.fraud_risk import FraudRiskRepository
+    return TransactionService(TransactionRepository(db), AccountRepository(db), CreditCardRepository(db), FraudRiskRepository(db))
 
 
 @router.post("/transfer", response_model=TransactionResponse)
@@ -87,6 +88,29 @@ async def transfer_money(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e)
         )
+
+
+@router.post("/test-fraud")
+async def test_fraud_detection(
+    current_user_id: int = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db)
+):
+    from ..services.fraud_detection import FraudDetectionService
+    from ..models.transaction import Transaction, TransactionType, TransactionStatus
+    from datetime import datetime
+    
+    test_transaction = Transaction(
+        id=999,
+        from_account_id=1,
+        amount=100.0,
+        transaction_type=TransactionType.TRANSFER,
+        status=TransactionStatus.COMPLETED,
+        direction="outgoing",
+        transdatetime=datetime.utcnow()
+    )
+    
+    result = await FraudDetectionService.check_fraud_risk([test_transaction])
+    return {"fraud_api_result": result.model_version if result else None}
 
 
 @router.get("/history", response_model=List[TransactionResponse])
