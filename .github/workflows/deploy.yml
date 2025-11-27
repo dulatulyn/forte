@@ -237,25 +237,7 @@ jobs:
             echo "Backend IP: $BACKEND_IP"
 
             echo "Creating nginx config..."
-            sudo tee /tmp/nginx-deploy.conf >/dev/null <<ENDOFNGINX
-server {
-    listen 80;
-    listen [::]:80;
-    server_name _;
-    client_max_body_size 100M;
-    location / {
-        proxy_pass http://${BACKEND_IP}:8081;
-        proxy_set_header Host \\\$host;
-        proxy_set_header X-Real-IP \\\$remote_addr;
-        proxy_set_header X-Forwarded-For \\\$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \\\$scheme;
-        add_header Access-Control-Allow-Origin * always;
-        add_header Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS" always;
-        add_header Access-Control-Allow-Headers "Authorization, Content-Type" always;
-        if (\\\$request_method = OPTIONS) { return 204; }
-    }
-}
-ENDOFNGINX
+            sudo bash -c "printf 'server {\n    listen 80;\n    listen [::]:80;\n    server_name _;\n    client_max_body_size 100M;\n    location / {\n        proxy_pass http://%s:8081;\n        proxy_set_header Host \$host;\n        proxy_set_header X-Real-IP \$remote_addr;\n        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto \$scheme;\n        add_header Access-Control-Allow-Origin * always;\n        add_header Access-Control-Allow-Methods \"GET, POST, PUT, DELETE, OPTIONS\" always;\n        add_header Access-Control-Allow-Headers \"Authorization, Content-Type\" always;\n        if (\$request_method = OPTIONS) { return 204; }\n    }\n}\n' '$BACKEND_IP' > /tmp/nginx-deploy.conf"
 
             echo "Nginx config created. Content:"
             cat /tmp/nginx-deploy.conf
